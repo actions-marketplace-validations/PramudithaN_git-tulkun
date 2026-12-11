@@ -2,8 +2,8 @@
 //!
 //! Commands:
 //! - `git-tulkun collect <login> [--window annual|rolling] [--output snapshot.json]`
-//! - `git-tulkun render <snapshot.json> [--output-dir tulkun] [--view side|dive|top] [--canon]`
-//! - `git-tulkun demo [--commits 2800] [--output-dir tulkun] [--view side|dive|top] [--canon]`
+//! - `git-tulkun render <snapshot.json> [--output-dir tulkun] [--view side|dive|top|breach] [--canon]`
+//! - `git-tulkun demo [--commits 2800] [--output-dir tulkun] [--view side|dive|top|breach] [--canon]`
 
 use std::env;
 use std::fs;
@@ -14,7 +14,9 @@ use chrono::NaiveDate;
 use git_tulkun::coat::TulkunCoat;
 use git_tulkun::collect::collect_account_snapshot_with_window;
 use git_tulkun::history::{AccountSnapshot, ContributionWindow, LanguageShare};
-use git_tulkun::output::{encode_gif, encode_png, encode_preview_html, encode_share_card_png};
+use git_tulkun::output::{
+    encode_gif, encode_preview_html, encode_share_card_webp, encode_webp, EXPORT_SCALE,
+};
 use git_tulkun::render::{
     render_share_card_frame, render_still_frame, render_swim_frame, CameraView, TulkunBiology,
     TulkunFrame, LOOP_FRAME_COUNT,
@@ -174,8 +176,9 @@ fn parse_view(s: &str) -> Result<CameraView, String> {
         "side" => Ok(CameraView::Side),
         "dive" => Ok(CameraView::Dive),
         "top" => Ok(CameraView::Top),
+        "breach" | "jump" => Ok(CameraView::Breach),
         _ => Err(format!(
-            "unknown view `{s}` (expected `side`, `dive`, or `top`)"
+            "unknown view `{s}` (expected `side`, `dive`, `top`, or `breach`)"
         )),
     }
 }
@@ -202,8 +205,8 @@ fn render_to_directory(
         .collect();
 
     let gif_bytes = encode_gif(&swim_frames)?;
-    let png_bytes = encode_png(&render_still_frame(snapshot, &coat, view))?;
-    let share_card_bytes = encode_share_card_png(&render_share_card_frame(snapshot, &coat, view))?;
+    let webp_bytes = encode_webp(&render_still_frame(snapshot, &coat, view))?;
+    let share_card_bytes = encode_share_card_webp(&render_share_card_frame(snapshot, &coat, view))?;
 
     let bio = TulkunBiology::from_commits(
         snapshot
@@ -216,16 +219,18 @@ fn render_to_directory(
         bio.stage_name(),
         bio.commits
     );
-    let preview_html = encode_preview_html(&caption);
+    let (native_w, native_h) = view.dimensions();
+    let preview_html =
+        encode_preview_html(&caption, native_w * EXPORT_SCALE, native_h * EXPORT_SCALE);
 
     fs::create_dir_all(output_dir).map_err(|e| format!("{}: {e}", output_dir.display()))?;
     let gif_path = output_dir.join("tulkun.gif");
-    let png_path = output_dir.join("tulkun.png");
-    let share_path = output_dir.join("share-card.png");
+    let webp_path = output_dir.join("tulkun.webp");
+    let share_path = output_dir.join("share-card.webp");
     let html_path = output_dir.join("preview.html");
 
     fs::write(&gif_path, gif_bytes).map_err(|e| format!("{}: {e}", gif_path.display()))?;
-    fs::write(&png_path, png_bytes).map_err(|e| format!("{}: {e}", png_path.display()))?;
+    fs::write(&webp_path, webp_bytes).map_err(|e| format!("{}: {e}", webp_path.display()))?;
     fs::write(&share_path, share_card_bytes)
         .map_err(|e| format!("{}: {e}", share_path.display()))?;
     fs::write(&html_path, preview_html.as_bytes())
@@ -234,7 +239,7 @@ fn render_to_directory(
     println!(
         "{caption}: wrote {}, {}, {}, {}",
         gif_path.display(),
-        png_path.display(),
+        webp_path.display(),
         share_path.display(),
         html_path.display()
     );
@@ -244,7 +249,7 @@ fn render_to_directory(
 fn usage_text() -> String {
     "Usage:\n  \
      git-tulkun collect <login> [--window annual|rolling] [--output snapshot.json]\n  \
-     git-tulkun render <snapshot.json> [--output-dir tulkun] [--view side|dive|top] [--canon]\n  \
-     git-tulkun demo [--commits 2800] [--output-dir tulkun] [--view side|dive|top] [--canon]"
+     git-tulkun render <snapshot.json> [--output-dir tulkun] [--view side|dive|top|breach] [--canon]\n  \
+     git-tulkun demo [--commits 2800] [--output-dir tulkun] [--view side|dive|top|breach] [--canon]"
         .to_owned()
 }

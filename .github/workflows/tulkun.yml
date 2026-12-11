@@ -7,6 +7,11 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths:
+      - "src/**"
+      - "action.yml"
+      - "Cargo.toml"
+      - ".github/workflows/tulkun.yml"
 
 permissions:
   contents: write
@@ -15,7 +20,8 @@ jobs:
   update-tulkun:
     runs-on: ubuntu-latest
     steps:
-      - uses: PramudithaN/git-tulkun@v1
+      - uses: actions/checkout@v4
+      - uses: ./
         with:
           view: side
           window: annual
